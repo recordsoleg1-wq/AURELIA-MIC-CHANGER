@@ -4,12 +4,53 @@
 AureliaAudioProcessorEditor::AureliaAudioProcessorEditor(AureliaAudioProcessor& p)
     : AudioProcessorEditor(&p), audioProcessor(p)
 {
+    setLookAndFeel(&invisibleLnf);
+
     bgImage = juce::ImageCache::getFromMemory(BinaryData::background_png, BinaryData::background_pngSize);
     prepareGraphics();
 
-    setSize(960, 560);
-    // Редкий опрос (4 раза/сек) только для смены лампочки, когда 4.5-сек анализ сам переключится в freeze
-    startTimerHz(4);
+    addAndMakeVisible(analyzeBtn);
+    analyzeBtn.onClick = [this] { audioProcessor.startAnalysis(); repaint(); };
+
+    addAndMakeVisible(freezeBtn);
+    freezeBtn.onClick = [this] { audioProcessor.cycleFreezeMode(); repaint(); };
+
+    for (int i = 0; i < 4; ++i)
+    {
+        addAndMakeVisible(micBtns[i]);
+        micBtns[i].onClick = [this, i]
+        {
+            if (audioProcessor.getFreezeState() == 2)
+                return;
+
+            if (auto* param = audioProcessor.apvts.getParameter("micModel"))
+            {
+                param->beginChangeGesture();
+                param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(i)));
+                param->endChangeGesture();
+            }
+            repaint();
+        };
+    }
+
+    for (int i = 0; i < 4; ++i)
+    {
+        sliders[i].setSliderStyle(juce::Slider::RotaryVerticalDrag);
+        sliders[i].setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+        sliders[i].onValueChange = [this] { repaint(); };
+        addAndMakeVisible(sliders[i]);
+
+        attachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            audioProcessor.apvts, knobs[i].paramId, sliders[i]);
+    }
+
+    setSize(1024, 627);
+    startTimerHz(15);
+}
+
+AureliaAudioProcessorEditor::~AureliaAudioProcessorEditor()
+{
+    setLookAndFeel(nullptr);
 }
 
 void AureliaAudioProcessorEditor::prepareGraphics()
@@ -17,29 +58,6 @@ void AureliaAudioProcessorEditor::prepareGraphics()
     if (!bgImage.isValid())
         return;
 
-    int w = bgImage.getWidth();
-    int h = bgImage.getHeight();
-    int minX = w, minY = h, maxX = 0, maxY = 0;
-
-    // 1. Автоматическая обрезка белых полей по контуру чёрного корпуса
-    for (int y = 0; y < h; ++y)
-    {
-        for (int x = 0; x < w; ++x)
-        {
-            if (bgImage.getPixelAt(x, y).getBrightness() < 0.85f)
-            {
-                minX = std::min(minX, x);
-                minY = std::min(minY, y);
-                maxX = std::max(maxX, x);
-                maxY = std::max(maxY, y);
-            }
-        }
-    }
-
-    if (maxX > minX && maxY > minY)
-        bgImage = bgImage.getClippedImage({ minX, minY, maxX - minX + 1, maxY - minY + 1 });
-
-    // 2. Вырезаем круглые спрайты твоих 4 ручек-клювов прямо с картинки, чтобы они физически крутились
     int cw = bgImage.getWidth();
     int ch = bgImage.getHeight();
 
@@ -67,13 +85,29 @@ void AureliaAudioProcessorEditor::prepareGraphics()
 
 void AureliaAudioProcessorEditor::timerCallback()
 {
-    bool curA = audioProcessor.isAnalyzing();
-    int curF  = audioProcessor.getFreezeState();
-    if (curA != lastAnalyzingState || curF != lastFreezeState)
+    repaint();
+}
+
+void AureliaAudioProcessorEditor::resized()
+{
+    float w = static_cast<float>(getWidth());
+    float h = static_cast<float>(getHeight());
+
+    // Точные зоны нажатия кнопок по новому обрезанному рисунку
+    analyzeBtn.setBounds(juce::Rectangle<float>(0.085f * w, 0.250f * h, 0.165f * w, 0.145f * h).toNearestInt());
+    freezeBtn.setBounds (juce::Rectangle<float>(0.085f * w, 0.420f * h, 0.165f * w, 0.155f * h).toNearestInt());
+
+    const float micY[4] = { 0.245f, 0.358f, 0.472f, 0.585f };
+    for (int i = 0; i < 4; ++i)
+        micBtns[i].setBounds(juce::Rectangle<float>(0.585f * w, micY[i] * h, 0.355f * w, 0.085f * h).toNearestInt());
+
+    // Нативные крутилки по точным центрам 4 золотых клювов
+    for (int i = 0; i < 4; ++i)
     {
-        lastAnalyzingState = curA;
-        lastFreezeState = curF;
-        repaint();
+        float r = knobs[i].radius * w * 1.40f;
+        float cx = knobs[i].center.x * w;
+        float cy = knobs[i].center.y * h;
+        sliders[i].setBounds(juce::Rectangle<float>(cx - r, cy - r, r * 2.0f, r * 2.0f).toNearestInt());
     }
 }
 
@@ -88,45 +122,36 @@ void AureliaAudioProcessorEditor::paint(juce::Graphics& g)
     else
         g.fillAll(juce::Colours::black);
 
-    auto drawGlowButton = [&](juce::Rectangle<float> normRect, bool active, juce::Colour glowColour, bool doubleLocked = false)
+    // Аккуратная индикация активной кнопки строго внутри её синего прямоугольника
+    auto drawSlotGlow = [&](juce::Rectangle<float> r, juce::Colour c, bool strong = false)
     {
-        if (!active)
-            return;
-
-        juce::Rectangle<float> r(normRect.getX() * w, normRect.getY() * h,
-                                 normRect.getWidth() * w, normRect.getHeight() * h);
-
-        g.setColour(glowColour.withAlpha(0.35f));
-        g.fillRoundedRectangle(r.expanded(4.0f), 6.0f);
-
-        g.setColour(glowColour.withAlpha(0.75f));
-        g.fillRoundedRectangle(r, 4.0f);
-
-        // Если включена 2-я ступень freeze (заморозка выбранного микрофона целиком) — добавляем золотую окантовку
-        g.setColour(doubleLocked ? juce::Colour(0xffffd54f) : juce::Colours::white.withAlpha(0.9f));
-        g.drawRoundedRectangle(r, 4.0f, doubleLocked ? 2.2f : 1.5f);
+        g.setColour(c.withAlpha(strong ? 0.55f : 0.35f));
+        g.fillRoundedRectangle(r, 3.0f);
+        g.setColour(c.withAlpha(0.95f));
+        g.drawRoundedRectangle(r, 3.0f, strong ? 2.2f : 1.4f);
     };
 
-    // Подсветка ANALYZE и двухступенчатого FREEZE
+    if (audioProcessor.isAnalyzing())
+        drawSlotGlow({ 0.104f * w, 0.312f * h, 0.125f * w, 0.060f * h }, juce::Colour(0xff00e5ff), true);
+
     int fState = audioProcessor.getFreezeState();
-    drawGlowButton(analyzeRect, audioProcessor.isAnalyzing(), juce::Colour(0xff55ccff), false);
-    drawGlowButton(freezeRect,  fState > 0, (fState == 2) ? juce::Colour(0xff00e5ff) : juce::Colour(0xff3388ff), fState == 2);
+    if (fState > 0)
+        drawSlotGlow({ 0.104f * w, 0.436f * h, 0.125f * w, 0.060f * h },
+                     fState == 2 ? juce::Colour(0xffffb300) : juce::Colour(0xff2979ff), fState == 2);
 
-    // Подсветка выбранного микрофона
-    int selectedMic = audioProcessor.getEffectiveMicModel();
-    for (int i = 0; i < 4; ++i)
-        drawGlowButton(micRects[i], i == selectedMic, juce::Colour(0xff4da6ff), fState == 2 && i == selectedMic);
+    int selMic = audioProcessor.getEffectiveMicModel();
+    const float slotY[4] = { 0.258f, 0.371f, 0.484f, 0.597f };
+    drawSlotGlow({ 0.816f * w, slotY[selMic] * h, 0.114f * w, 0.056f * h },
+                 fState == 2 ? juce::Colour(0xffffb300) : juce::Colour(0xff00b0ff), fState == 2);
 
-    // Вращение нативных графических ручек-клювов без лишних рисок и цифр
+    // Вращение нативных графических ручек-клювов
     for (int i = 0; i < 4; ++i)
     {
         auto* param = audioProcessor.apvts.getParameter(knobs[i].paramId);
         if (param == nullptr || !knobs[i].knobSprite.isValid())
             continue;
 
-        float normVal = param->getValue(); // 0..1
-        float angle = juce::jmap(normVal, -2.35f, 2.35f);
-
+        float angle = juce::jmap(param->getValue(), -2.35f, 2.35f);
         float cx = knobs[i].center.x * w;
         float cy = knobs[i].center.y * h;
         float rad = knobs[i].radius * w * 0.92f;
@@ -141,86 +166,5 @@ void AureliaAudioProcessorEditor::paint(juce::Graphics& g)
                              .translated(cx, cy);
 
         g.drawImageTransformed(knobs[i].knobSprite, transform, false);
-    }
-}
-
-void AureliaAudioProcessorEditor::resized() {}
-
-void AureliaAudioProcessorEditor::mouseDown(const juce::MouseEvent& e)
-{
-    float nx = e.position.x / static_cast<float>(getWidth());
-    float ny = e.position.y / static_cast<float>(getHeight());
-    juce::Point<float> pt(nx, ny);
-
-    if (analyzeRect.contains(pt))
-    {
-        audioProcessor.startAnalysis();
-        repaint();
-        return;
-    }
-
-    if (freezeRect.contains(pt))
-    {
-        audioProcessor.cycleFreezeMode();
-        repaint();
-        return;
-    }
-
-    // Если включена 2-я ступень заморозки (микрофон заблокирован), переключение микрофонов защищено от случайного нажатия
-    if (audioProcessor.getFreezeState() != 2)
-    {
-        for (int i = 0; i < 4; ++i)
-        {
-            if (micRects[i].contains(pt))
-            {
-                if (auto* param = audioProcessor.apvts.getParameter("micModel"))
-                {
-                    param->beginChangeGesture();
-                    param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(i)));
-                    param->endChangeGesture();
-                }
-                repaint();
-                return;
-            }
-        }
-    }
-
-    for (int i = 0; i < 4; ++i)
-    {
-        if (pt.getDistanceFrom(knobs[i].center) <= knobs[i].radius * 1.15f)
-        {
-            activeKnobIndex = i;
-            dragStartY = e.position.y;
-            if (auto* param = audioProcessor.apvts.getParameter(knobs[i].paramId))
-            {
-                dragStartNormValue = param->getValue();
-                param->beginChangeGesture();
-            }
-            return;
-        }
-    }
-}
-
-void AureliaAudioProcessorEditor::mouseDrag(const juce::MouseEvent& e)
-{
-    if (activeKnobIndex < 0)
-        return;
-
-    if (auto* param = audioProcessor.apvts.getParameter(knobs[activeKnobIndex].paramId))
-    {
-        float delta = (dragStartY - e.position.y) / 140.0f;
-        float newNorm = juce::jlimit(0.0f, 1.0f, dragStartNormValue + delta);
-        param->setValueNotifyingHost(newNorm);
-        repaint();
-    }
-}
-
-void AureliaAudioProcessorEditor::mouseUp(const juce::MouseEvent&)
-{
-    if (activeKnobIndex >= 0)
-    {
-        if (auto* param = audioProcessor.apvts.getParameter(knobs[activeKnobIndex].paramId))
-            param->endChangeGesture();
-        activeKnobIndex = -1;
     }
 }
