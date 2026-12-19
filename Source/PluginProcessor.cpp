@@ -58,38 +58,37 @@ void AureliaAudioProcessor::initMicTargets()
         float f = bandFreqs[i];
         float logF = std::log10(f);
 
-        // Деликатное добавление грудного тела (+1.2 дБ широко в районе 145 Гц) и узкое смягчение Ч/Щ (-1.5 дБ на 3.8 кГц)
-        float gentleBody = 1.2f * std::exp(-std::pow((logF - 2.16f) / 0.32f, 2.0f));
-        float chShControl = -1.5f * std::exp(-std::pow((logF - 3.58f) / 0.10f, 2.0f));
+        // Деликатное грудное тело (~140 Гц) и узкое приглушение резких "Ч/Щ" (~3.8 кГц)
+        float body = 1.4f * std::exp(-std::pow((logF - 2.15f) / 0.28f, 2.0f));
+        float chSh = -1.6f * std::exp(-std::pow((logF - 3.58f) / 0.09f, 2.0f));
 
-        // 0: Shure SM7B — оригинальный характер + лёгкое тело
-        float sm7b = gentleBody
-                   + 2.8f * std::exp(-std::pow((logF - 2.15f) / 0.28f, 2.0f))
-                   - 1.6f * std::exp(-std::pow((logF - 2.65f) / 0.25f, 2.0f))
-                   + 2.6f * std::exp(-std::pow((logF - 3.45f) / 0.20f, 2.0f))
-                   + chShControl * 0.6f
-                   - 3.5f * (1.0f / (1.0f + std::exp(-(logF - 4.02f) / 0.08f)));
+        // 0: Shure SM7B — густой радиовещательный низ, тёплая середина, мягкий бархатный верх
+        float sm7b = body * 1.3f
+                   + 3.2f * std::exp(-std::pow((logF - 2.10f) / 0.26f, 2.0f))
+                   - 2.2f * std::exp(-std::pow((logF - 2.75f) / 0.24f, 2.0f))
+                   + 2.4f * std::exp(-std::pow((logF - 3.45f) / 0.18f, 2.0f))
+                   + chSh * 0.6f
+                   - 4.5f * (1.0f / (1.0f + std::exp(-(logF - 3.98f) / 0.09f)));
 
-        // 1: Neumann TLM 103 — та самая воздушная магия + лёгкое тело и чистые "ч/щ"
-        float tlm103 = gentleBody
-                     + 1.5f * std::exp(-std::pow((logF - 2.05f) / 0.25f, 2.0f))
-                     - 1.2f * std::exp(-std::pow((logF - 2.85f) / 0.22f, 2.0f))
-                     + chShControl
-                     + 4.5f * (1.0f / (1.0f + std::exp(-(logF - 3.82f) / 0.12f)));
+        // 1: Neumann TLM 103 — прозрачный низ, чистая середина и фирменный открытый шёлковый воздух
+        float tlm103 = body * 0.9f
+                     + 1.2f * std::exp(-std::pow((logF - 2.05f) / 0.24f, 2.0f))
+                     - 1.4f * std::exp(-std::pow((logF - 2.85f) / 0.22f, 2.0f))
+                     + chSh * 1.1f
+                     + 5.2f * (1.0f / (1.0f + std::exp(-(logF - 3.80f) / 0.12f)));
 
-        // 2: AKG C414 XLS — сбалансированное тело + кристальная открытость
-        float c414 = gentleBody * 1.35f
-                   + 0.8f * std::exp(-std::pow((logF - 2.20f) / 0.30f, 2.0f))
-                   + 2.2f * std::exp(-std::pow((logF - 3.65f) / 0.22f, 2.0f))
-                   + chShControl
-                   + 3.2f * (1.0f / (1.0f + std::exp(-(logF - 3.92f) / 0.10f)));
+        // 2: AKG C414 XLS — сбалансированное тело + яркая, детальная презенс-зона и звонкий верх
+        float c414 = body * 1.25f
+                   + 2.8f * std::exp(-std::pow((logF - 3.68f) / 0.20f, 2.0f))
+                   + chSh * 0.9f
+                   + 3.6f * (1.0f / (1.0f + std::exp(-(logF - 3.90f) / 0.10f)));
 
-        // 3: Neumann U 67 — бархатная ламповая середина и тёплый верх
-        float u67 = gentleBody * 1.15f
-                  + 2.4f * std::exp(-std::pow((logF - 2.28f) / 0.30f, 2.0f))
-                  + 1.8f * std::exp(-std::pow((logF - 3.38f) / 0.22f, 2.0f))
-                  + chShControl * 0.8f
-                  - 2.0f * (1.0f / (1.0f + std::exp(-(logF - 4.05f) / 0.09f)));
+        // 3: Neumann U 67 — жирная ламповая плотность 150-350 Гц, певучий презенс 2.5 кГц и мягкий верх
+        float u67 = body * 1.4f
+                  + 3.0f * std::exp(-std::pow((logF - 2.32f) / 0.28f, 2.0f))
+                  + 2.2f * std::exp(-std::pow((logF - 3.38f) / 0.20f, 2.0f))
+                  + chSh * 0.8f
+                  - 2.8f * (1.0f / (1.0f + std::exp(-(logF - 4.02f) / 0.09f)));
 
         micTargetCurves[0][i] = sm7b;
         micTargetCurves[1][i] = tlm103;
@@ -106,9 +105,14 @@ void AureliaAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
 
     for (int ch = 0; ch < 2; ++ch)
     {
+        // Классический студийный 80 Hz HPF 24 дБ/окт (два каскада Баттерворта 2-го порядка)
         hpfStage1[ch].prepare(spec);
         hpfStage1[ch].reset();
         hpfStage1[ch].coefficients = juce::dsp::IIR::Coefficients<float>::makeHighPass(currentSampleRate, 80.0f, 0.707f);
+
+        hpfStage2[ch].prepare(spec);
+        hpfStage2[ch].reset();
+        hpfStage2[ch].coefficients = juce::dsp::IIR::Coefficients<float>::makeHighPass(currentSampleRate, 80.0f, 0.707f);
 
         proximityFilter[ch].prepare(spec);
         proximityFilter[ch].reset();
@@ -122,7 +126,7 @@ void AureliaAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
             bandFilters[ch][b].reset();
             float f = juce::jlimit(25.0f, static_cast<float>(currentSampleRate * 0.45), bandFreqs[b]);
             bandFilters[ch][b].coefficients = juce::dsp::IIR::Coefficients<float>::makePeakFilter(
-                currentSampleRate, f, 4.5f, 1.0f);
+                currentSampleRate, f, 3.2f, 1.0f);
         }
     }
 
@@ -177,26 +181,29 @@ int AureliaAudioProcessor::getEffectiveMicModel() const
 void AureliaAudioProcessor::updateMatchingGains(int micIndex)
 {
     float avgSource = 0.0f;
-    for (int i = 8; i < 48; ++i)
+    for (int i = 10; i < 46; ++i)
         avgSource += sourceEnergy[i];
-    avgSource /= 40.0f;
+    avgSource /= 36.0f;
 
     float avgSourceDb = 20.0f * std::log10(std::max(avgSource, 1e-6f));
 
     for (int b = 0; b < numBands; ++b)
     {
         float bandDb = 20.0f * std::log10(std::max(sourceEnergy[b], 1e-6f));
-        float relSourceDb = bandDb - avgSourceDb;
+        float octavesFrom1k = std::log2(std::max(bandFreqs[b], 30.0f) / 1000.0f);
+        float expectedTiltDb = -3.5f * octavesFrom1k;
+        float relSourceDb = (bandDb - avgSourceDb) - expectedTiltDb;
 
-        float desiredCorrection = micTargetCurves[micIndex][b] - relSourceDb * 0.55f;
-        desiredCorrection = juce::jlimit(-9.0f, 9.0f, desiredCorrection);
+        float desiredCorrection = micTargetCurves[micIndex][b] * 0.85f - relSourceDb * 0.16f;
+        desiredCorrection = juce::jlimit(-5.5f, 5.5f, desiredCorrection);
 
-        currentGainDb[b] = currentGainDb[b] * 0.85f + desiredCorrection * 0.15f;
+        // При переключении микрофона обновляем кривую сразу на 100% без задержки
+        currentGainDb[b] = desiredCorrection;
         float linearGain = juce::Decibels::decibelsToGain(currentGainDb[b]);
 
         float f = juce::jlimit(25.0f, static_cast<float>(currentSampleRate * 0.45), bandFreqs[b]);
         auto coeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter(
-            currentSampleRate, f, 4.5f, linearGain);
+            currentSampleRate, f, 3.2f, linearGain);
 
         bandFilters[0][b].coefficients = coeffs;
         bandFilters[1][b].coefficients = coeffs;
@@ -240,21 +247,34 @@ void AureliaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         breathShelfFilter[1].coefficients = breathCoeffs;
     }
 
+Вот вторая половина для Source/PluginProcessor.cpp (вставить начиная со строки 250 до самого конца файла }) — здесь все шаблоны <float> и <juce::XmlElement> выписаны без единого искажения:
+cpp
     buffer.applyGain(inGainLin);
 
+    // 80 Hz HPF (24 дБ/окт)
     if (hpfEnabled)
     {
         for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
         {
             float* data = buffer.getWritePointer(ch);
             for (int n = 0; n < numSamples; ++n)
-                data[n] = hpfStage1[ch].processSample(data[n]);
+            {
+                float s = hpfStage1[ch].processSample(data[n]);
+                data[n] = hpfStage2[ch].processSample(s);
+            }
         }
     }
 
     int fState = freezeState.load();
     bool isAnalysingNow = analyzing.load();
-    
+
+    // Всегда применяем кривую микрофона при старте или при переключении модели
+    if (micIndex != lastMicIndex)
+    {
+        updateMatchingGains(micIndex);
+        lastMicIndex = micIndex;
+    }
+
     if (isAnalysingNow || fState == 0)
     {
         const float* ch0 = buffer.getReadPointer(0);
@@ -297,11 +317,6 @@ void AureliaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             }
         }
     }
-    else if (micIndex != lastMicIndex)
-    {
-        updateMatchingGains(micIndex);
-    }
-    lastMicIndex = micIndex;
 
     for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
     {
