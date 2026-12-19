@@ -168,3 +168,56 @@ void AureliaAudioProcessorEditor::paint(juce::Graphics& g)
         g.drawImageTransformed(knobs[i].knobSprite, transform, false);
     }
 }
+    g.setColour(juce::Colour(0xff9e7b36));
+    g.setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
+    g.drawText("O L G E R T   P L U G I N", 0, 95, getWidth(), 18, juce::Justification::centred);
+
+    // 4. Заголовки колонок
+    g.setColour(juce::Colour(0xff88847c));
+    g.setFont(juce::Font(juce::FontOptions(10.5f, juce::Font::bold)));
+    g.drawText("CAPTURE & FILTER", 70, 144, 230, 16, juce::Justification::centredLeft);
+    g.drawText("MICROPHONE MODEL", getWidth() - 300, 142, 230, 16, juce::Justification::centredRight);
+
+    // 5. Центральное строгое окошко статуса
+    juce::Rectangle<float> disp(getWidth() * 0.5f - 135.0f, 178.0f, 270.0f, 152.0f);
+    g.setColour(juce::Colour(0xff080809));
+    g.fillRect(disp);
+    g.setColour(juce::Colour(0xff4a3f28));
+    g.drawRect(disp, 1.8f);
+
+    bool activeLed = audioProcessor.isAnalyzing() || audioProcessor.getFreezeState() > 0;
+    g.setColour(activeLed ? juce::Colour(0xffff2d20) : juce::Colour(0xff3a1515));
+    g.fillEllipse(disp.getCentreX() - 5.0f, disp.getY() + 20.0f, 10.0f, 10.0f);
+
+    const char* micNames[4] = { "SHURE SM7B", "NEUMANN TLM 103", "AKG C414 XLS", "NEUMANN U 67" };
+    int selMic = juce::jlimit(0, 3, audioProcessor.getEffectiveMicModel());
+
+    g.setColour(juce::Colour(0xffe6c67c));
+    g.setFont(juce::Font(juce::FontOptions(15.0f, juce::Font::bold)));
+    g.drawText(micNames[selMic], disp.toNearestInt().translated(0, -4), juce::Justification::centred);
+
+    juce::String subText = "READY  -  4.5S ERB CAPTURE";
+    if (audioProcessor.isAnalyzing())
+        subText = "ANALYZING SOURCE...";
+    else if (audioProcessor.getFreezeState() == 1)
+        subText = "FREEZE 1: PROFILE LOCKED";
+    else if (audioProcessor.getFreezeState() == 2)
+        subText = "FREEZE 2: FULL MODEL LOCKED";
+
+    g.setColour(juce::Colour(0xff8b877e));
+    g.setFont(juce::Font(juce::FontOptions(10.5f, juce::Font::plain)));
+    g.drawText(subText, disp.toNearestInt().translated(0, 28), juce::Justification::centred);
+
+    // 6. Подписи под 4 ручками-клювами
+    auto knobArea = getLocalBounds().reduced(54, 34).removeFromBottom(145);
+    int colW = knobArea.getWidth() / 4;
+    g.setColour(juce::Colour(0xffd6c59c));
+    g.setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
+
+    for (int i = 0; i < 4; ++i)
+    {
+        auto cell = knobArea.removeFromLeft(colW);
+        g.drawText(knobLabels[i], cell.removeFromBottom(24), juce::Justification::centred);
+    }
+}
+
