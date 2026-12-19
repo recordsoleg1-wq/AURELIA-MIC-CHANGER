@@ -249,4 +249,128 @@ void AureliaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             float* data = buffer.getWritePointer(ch);
             for (int n = 0; n < numSamples; ++n)
             {
-                float s = hpfStage1[ch].processSample(data[n]);
+                              float s = hpfStage1[ch].processSample(data[n]);
+                data[n] = hpfStage2[ch].processSample(s);
+            }
+        }
+    }
+
+    // 2. Анализ спектра (4.5 сек) или плавная адаптация
+    int fState = freezeState.load();
+    bool isAnalysingNow = analyzing.load();
+
+    if (isAnalysingNow || fState == 0)
+    {
+        const float* ch0 = buffer.getReadPointer(0);
+        float blockRms = 0.0f;
+        for (int n = 0; n < numSamples; ++n)
+            blockRms += ch0[n] * ch0[n];
+        blockRms = std::sqrt(blockRms / static_cast<float>(numSamples));
+
+        if (blockRms > 0.002f)
+        {
+            float alpha = isAnalysingNow ? 0.08f : 0.008f;
+            for (int b = 0; b < numBands; b += 2)
+            {
+                float f = bandFreqs[b];
+                float w = 2.0f * juce::MathConstants::pi * f / static_cast<float>(currentSampleRate);
+                float coeff = 2.0f * std::cos(w);
+                float q1 = 0.0f, q2 = 0.0f;
+                for (int n = 0; n < numSamples; ++n)
+                {
+                    float q0 = coeff * q1 - q2 + ch0[n];
+                    q2 = q1;
+                    q1 = q0;
+                }
+                float mag = std::sqrt(std::max(0.0f, q1 * q1 + q2 * q2 - q1 * q2 * coeff)) / static_cast<float>(numSamples);
+                sourceEnergy[b] = sourceEnergy[b] * (1.0f - alpha) + mag * alpha;
+                if (b + 1 < numBands)
+                    sourceEnergy[b + 1] = sourceEnergy[b];
+            }
+            updateMatchingGains(micIndex);
+        }
+
+        if (isAnalysingNow)
+        {
+            analyzeSamplesRemaining -= numSamples;
+            if (analyzeSamplesRemaining <= 0)
+            {
+                analyzing.store(false);
+                freezeState.store(1);
+                updateMatchingGains(micIndex);
+            }
+        }
+    }
+    else if (micIndex != lastMicIndex)
+    {
+        updateMatchingGains(micIndex);
+    }
+    lastMicIndex = micIndex;
+
+    // 3. 64-полосный ERB-движок + Proximity + динамическое смягчение "Ч/Щ" (3.65 кГц) + Breath
+    for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
+    {
+        float* data = buffer.getWritePointer(ch);
+
+        for (int b = 0; b < numBands; ++b)
+        {
+            if (std::abs(currentGainDb[b]) > 0.12f)
+            {
+                for (int n = 0; n < numSamples; ++n)
+                    data[n] = bandFilters[ch][b].processSample(data[n]);
+            }
+        }
+
+        float blockPeak = 0.0f;
+        for (int n = 0; n < numSamples; ++n)
+            blockPeak = std::max(blockPeak, std::abs(data[n]));
+
+        deHarshEnv[ch] = deHarshEnv[ch] * 0.75f + blockPeak * 0.25f;
+        float harshCutDb = -1.2f - juce::jlimit(0.0f, 3.2f, deHarshEnv[ch] * 6.5f);
+        deHarshFilter[ch].coefficients = juce::dsp::IIR::Coefficients<float>::makePeakFilter(
+            currentSampleRate, 3650.0f, 2.2f, juce::Decibels::decibelsToGain(harshCutDb));
+
+        for (int n = 0; n < numSamples; ++n)
+        {
+            float s = proximityFilter[ch].processSample(data[n]);
+            s = deHarshFilter[ch].processSample(s);
+            s = breathShelfFilter[ch].processSample(s);
+
+            if (breathDb > 0.5f)
+            {
+                float airDrive = juce::jlimit(0.0f, 1.0f, breathDb / 12.0f) * 0.045f;
+                s += airDrive * std::tanh(s * 2.2f) - airDrive * s;
+            }
+
+            data[n] = std::tanh(s * 0.94f) * 1.05f * outGainLin;
+        }
+    }
+
+    if (numChannels == 2 && buffer.getRMSLevel(1, 0, numSamples) < 1e-6f && buffer.getRMSLevel(0, 0, numSamples) > 1e-6f)
+        buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+}
+
+juce::AudioProcessorEditor* AureliaAudioProcessor::createEditor()
+{
+    return new AureliaAudioProcessorEditor(*this);
+}
+
+void AureliaAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
+{
+    auto state = apvts.copyState();
+    std::unique_ptr<juce::XmlElement> xml(state.createXml());
+    copyXmlToBinary(*xml, destData);
+}
+
+void AureliaAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
+{
+    std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
+    if (xmlState != nullptr && xmlState->hasTagName(apvts.state.getType()))
+        apvts.replaceState(juce::ValueTree::fromXml(*xmlState));
+}
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new AureliaAudioProcessor();
+}
+
