@@ -273,7 +273,7 @@ void AureliaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             for (int b = 0; b < numBands; b += 2)
             {
                 float f = bandFreqs[b];
-               float w = 2.0f * juce::MathConstants<float>::pi * f / static_cast<float>(currentSampleRa
+              float w = 2.0f * juce::MathConstants<float>::pi * f / static_cast<float>(currentSampleRate);
                 float coeff = 2.0f * std::cos(w);
                 float q1 = 0.0f, q2 = 0.0f;
                 for (int n = 0; n < numSamples; ++n)
