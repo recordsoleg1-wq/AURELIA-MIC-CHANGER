@@ -1,22 +1,139 @@
 #include "PluginEditor.h"
-#include "BinaryData.h"
+
+void AureliaLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button,
+                                              const juce::Colour&, bool isHighlighted,
+                                              bool isDown)
+{
+    auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
+    int stateMode = button.getProperties().getWithDefault("aureliaState", 0);
+
+    if (stateMode == 2)
+    {
+        g.setColour(juce::Colour(0xffff261a).withAlpha(0.35f));
+        g.fillRoundedRectangle(bounds.expanded(3.0f), 5.0f);
+
+        juce::ColourGradient grad(juce::Colour(0xffff2a1a), 0.0f, bounds.getY(),
+                                  juce::Colour(0xff800600), 0.0f, bounds.getBottom(), false);
+        g.setGradientFill(grad);
+        g.fillRoundedRectangle(bounds, 3.0f);
+
+        g.setColour(juce::Colour(0xffffd27d));
+        g.drawRoundedRectangle(bounds, 3.0f, 1.8f);
+    }
+    else if (stateMode == 1)
+    {
+        g.setColour(juce::Colour(0xffff3b30).withAlpha(0.30f));
+        g.fillRoundedRectangle(bounds.expanded(2.5f), 5.0f);
+
+        juce::ColourGradient grad(juce::Colour(0xffff3b30), 0.0f, bounds.getY(),
+                                  juce::Colour(0xffb5120a), 0.0f, bounds.getBottom(), false);
+        g.setGradientFill(grad);
+        g.fillRoundedRectangle(bounds, 3.0f);
+
+        g.setColour(juce::Colour(0xffff8a84));
+        g.drawRoundedRectangle(bounds, 3.0f, 1.5f);
+    }
+    else
+    {
+        auto topCol = isHighlighted ? juce::Colour(0xffffffff) : juce::Colour(0xfff5f5f3);
+        auto botCol = isDown ? juce::Colour(0xffcfcdc7) : juce::Colour(0xffdcdad5);
+
+        juce::ColourGradient grad(topCol, 0.0f, bounds.getY(),
+                                  botCol, 0.0f, bounds.getBottom(), false);
+        g.setGradientFill(grad);
+        g.fillRoundedRectangle(bounds, 3.0f);
+
+        g.setColour(juce::Colour(0xff8c8a84));
+        g.drawRoundedRectangle(bounds, 3.0f, 1.4f);
+    }
+}
+
+void AureliaLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button, bool, bool)
+{
+    int stateMode = button.getProperties().getWithDefault("aureliaState", 0);
+    g.setColour(stateMode > 0 ? juce::Colours::white : juce::Colour(0xff161618));
+    g.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
+
+    auto r = button.getLocalBounds().reduced(14, 0);
+    g.drawFittedText(button.getButtonText(), r, juce::Justification::centred, 1);
+
+    if (button.getProperties().contains("isMicBtn"))
+    {
+        float dotR = 3.5f;
+        float cx = static_cast<float>(button.getWidth() - 16);
+        float cy = button.getHeight() * 0.5f;
+        g.setColour(stateMode > 0 ? juce::Colours::white : juce::Colour(0xff7d7b75));
+        g.fillEllipse(cx - dotR, cy - dotR, dotR * 2.0f, dotR * 2.0f);
+    }
+}
+
+void AureliaLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
+                                          float sliderPos, float rotaryStartAngle,
+                                          float rotaryEndAngle, juce::Slider&)
+{
+    float radius = static_cast<float>(juce::jmin(width, height)) * 0.44f;
+    float cx = x + width * 0.5f;
+    float cy = y + height * 0.5f;
+    float angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
+
+    g.setColour(juce::Colours::black.withAlpha(0.75f));
+    g.fillEllipse(cx - radius + 2.0f, cy - radius + 5.0f, radius * 2.0f, radius * 2.0f);
+
+    juce::ColourGradient baseGrad(juce::Colour(0xff2e3036), cx - radius * 0.5f, cy - radius * 0.5f,
+                                  juce::Colour(0xff0d0e10), cx + radius * 0.6f, cy + radius * 0.6f, true);
+    g.setGradientFill(baseGrad);
+    g.fillEllipse(cx - radius, cy - radius, radius * 2.0f, radius * 2.0f);
+
+    g.setColour(juce::Colour(0xff7a6332));
+    g.drawEllipse(cx - radius, cy - radius, radius * 2.0f, radius * 2.0f, 1.8f);
+
+    juce::Path beak;
+    float bwTop = radius * 0.14f;
+    float bwBot = radius * 0.34f;
+    float bLen  = radius * 0.92f;
+    beak.addQuadrilateral(-bwTop, -bLen, bwTop, -bLen, bwBot, radius * 0.15f, -bwBot, radius * 0.15f);
+    beak.applyTransform(juce::AffineTransform::rotation(angle).translated(cx, cy));
+
+    g.setColour(juce::Colour(0xffe6c67c));
+    g.fillPath(beak);
+    g.setColour(juce::Colour(0xff6b5220));
+    g.strokePath(beak, juce::PathStrokeType(1.0f));
+
+    float capR = radius * 0.42f;
+    juce::ColourGradient capGrad(juce::Colour(0xfff0d48a), cx - capR * 0.4f, cy - capR * 0.4f,
+                                 juce::Colour(0xff7d5e22), cx + capR * 0.5f, cy + capR * 0.5f, true);
+    g.setGradientFill(capGrad);
+    g.fillEllipse(cx - capR, cy - capR, capR * 2.0f, capR * 2.0f);
+    g.setColour(juce::Colour(0xff4a3610));
+    g.drawEllipse(cx - capR, cy - capR, capR * 2.0f, capR * 2.0f, 1.2f);
+}
 
 AureliaAudioProcessorEditor::AureliaAudioProcessorEditor(AureliaAudioProcessor& p)
     : AudioProcessorEditor(&p), audioProcessor(p)
 {
-    setLookAndFeel(&invisibleLnf);
-
-    bgImage = juce::ImageCache::getFromMemory(BinaryData::background_png, BinaryData::background_pngSize);
-    prepareGraphics();
+    setLookAndFeel(&aureliaLnf);
 
     addAndMakeVisible(analyzeBtn);
-    analyzeBtn.onClick = [this] { audioProcessor.startAnalysis(); repaint(); };
+    analyzeBtn.onClick = [this] { audioProcessor.startAnalysis(); };
 
     addAndMakeVisible(freezeBtn);
-    freezeBtn.onClick = [this] { audioProcessor.cycleFreezeMode(); repaint(); };
+    freezeBtn.onClick = [this] { audioProcessor.cycleFreezeMode(); };
+
+    addAndMakeVisible(hpfBtn);
+    hpfBtn.onClick = [this]
+    {
+        if (auto* param = audioProcessor.apvts.getParameter("hpf80"))
+        {
+            bool cur = param->getValue() > 0.5f;
+            param->beginChangeGesture();
+            param->setValueNotifyingHost(cur ? 0.0f : 1.0f);
+            param->endChangeGesture();
+        }
+    };
 
     for (int i = 0; i < 4; ++i)
     {
+        micBtns[i].getProperties().set("isMicBtn", true);
         addAndMakeVisible(micBtns[i]);
         micBtns[i].onClick = [this, i]
         {
@@ -29,7 +146,6 @@ AureliaAudioProcessorEditor::AureliaAudioProcessorEditor(AureliaAudioProcessor& 
                 param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(i)));
                 param->endChangeGesture();
             }
-            repaint();
         };
     }
 
@@ -37,14 +153,13 @@ AureliaAudioProcessorEditor::AureliaAudioProcessorEditor(AureliaAudioProcessor& 
     {
         sliders[i].setSliderStyle(juce::Slider::RotaryVerticalDrag);
         sliders[i].setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-        sliders[i].onValueChange = [this] { repaint(); };
         addAndMakeVisible(sliders[i]);
 
         attachments[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-            audioProcessor.apvts, knobs[i].paramId, sliders[i]);
+            audioProcessor.apvts, paramIds[i], sliders[i]);
     }
 
-    setSize(1024, 627);
+    setSize(980, 600);
     startTimerHz(15);
 }
 
@@ -53,132 +168,94 @@ AureliaAudioProcessorEditor::~AureliaAudioProcessorEditor()
     setLookAndFeel(nullptr);
 }
 
-void AureliaAudioProcessorEditor::prepareGraphics()
-{
-    if (!bgImage.isValid())
-        return;
-
-    int cw = bgImage.getWidth();
-    int ch = bgImage.getHeight();
-
-    for (int i = 0; i < 4; ++i)
-    {
-        int radPx = static_cast<int>(knobs[i].radius * cw * 0.92f);
-        int cxPx  = static_cast<int>(knobs[i].center.x * cw);
-        int cyPx  = static_cast<int>(knobs[i].center.y * ch);
-        int size  = radPx * 2;
-
-        if (size > 8)
-        {
-            juce::Image sprite(juce::Image::ARGB, size, size, true);
-            juce::Graphics sg(sprite);
-
-            juce::Path circleClip;
-            circleClip.addEllipse(0.0f, 0.0f, static_cast<float>(size), static_cast<float>(size));
-            sg.reduceClipRegion(circleClip);
-
-            sg.drawImageAt(bgImage, -(cxPx - radPx), -(cyPx - radPx));
-            knobs[i].knobSprite = sprite;
-        }
-    }
-}
-
 void AureliaAudioProcessorEditor::timerCallback()
 {
+    analyzeBtn.getProperties().set("aureliaState", audioProcessor.isAnalyzing() ? 1 : 0);
+    freezeBtn.getProperties().set("aureliaState", audioProcessor.getFreezeState());
+
+    bool hpfOn = audioProcessor.apvts.getRawParameterValue("hpf80")->load() > 0.5f;
+    hpfBtn.getProperties().set("aureliaState", hpfOn ? 1 : 0);
+
+    int selMic = audioProcessor.getEffectiveMicModel();
+    int fState = audioProcessor.getFreezeState();
+    for (int i = 0; i < 4; ++i)
+    {
+        int mState = (i == selMic) ? (fState == 2 ? 2 : 1) : 0;
+        micBtns[i].getProperties().set("aureliaState", mState);
+    }
+
     repaint();
 }
 
 void AureliaAudioProcessorEditor::resized()
 {
-    float w = static_cast<float>(getWidth());
-    float h = static_cast<float>(getHeight());
+    auto area = getLocalBounds().reduced(54, 34);
+    area.removeFromTop(108);
 
-    // Точные зоны нажатия кнопок по новому обрезанному рисунку
-    analyzeBtn.setBounds(juce::Rectangle<float>(0.085f * w, 0.250f * h, 0.165f * w, 0.145f * h).toNearestInt());
-    freezeBtn.setBounds (juce::Rectangle<float>(0.085f * w, 0.420f * h, 0.165f * w, 0.155f * h).toNearestInt());
-
-    const float micY[4] = { 0.245f, 0.358f, 0.472f, 0.585f };
-    for (int i = 0; i < 4; ++i)
-        micBtns[i].setBounds(juce::Rectangle<float>(0.585f * w, micY[i] * h, 0.355f * w, 0.085f * h).toNearestInt());
-
-    // Нативные крутилки по точным центрам 4 золотых клювов
+    auto knobArea = area.removeFromBottom(145);
+    int colW = knobArea.getWidth() / 4;
     for (int i = 0; i < 4; ++i)
     {
-        float r = knobs[i].radius * w * 1.40f;
-        float cx = knobs[i].center.x * w;
-        float cy = knobs[i].center.y * h;
-        sliders[i].setBounds(juce::Rectangle<float>(cx - r, cy - r, r * 2.0f, r * 2.0f).toNearestInt());
+        auto cell = knobArea.removeFromLeft(colW);
+        int sz = (i == 0 || i == 3) ? 94 : 80;
+        sliders[i].setBounds(cell.withSizeKeepingCentre(sz, sz).translated(0, -10));
+    }
+
+    auto midArea = area.reduced(16, 12);
+    auto leftCol  = midArea.removeFromLeft(230);
+    auto rightCol = midArea.removeFromRight(230);
+
+    leftCol.removeFromTop(22);
+    analyzeBtn.setBounds(leftCol.removeFromTop(42));
+    leftCol.removeFromTop(14);
+    freezeBtn.setBounds(leftCol.removeFromTop(42));
+    leftCol.removeFromTop(14);
+    hpfBtn.setBounds(leftCol.removeFromTop(42));
+
+    rightCol.removeFromTop(18);
+    for (int i = 0; i < 4; ++i)
+    {
+        micBtns[i].setBounds(rightCol.removeFromTop(38));
+        if (i < 3)
+            rightCol.removeFromTop(11);
     }
 }
 
 void AureliaAudioProcessorEditor::paint(juce::Graphics& g)
 {
     auto bounds = getLocalBounds().toFloat();
-    float w = bounds.getWidth();
-    float h = bounds.getHeight();
 
-    if (bgImage.isValid())
-        g.drawImage(bgImage, bounds);
-    else
-        g.fillAll(juce::Colours::black);
+    juce::ColourGradient bgGrad(juce::Colour(0xff1e2024), bounds.getCentreX(), bounds.getCentreY() * 0.7f,
+                                juce::Colour(0xff09090b), 0.0f, 0.0f, true);
+    g.setGradientFill(bgGrad);
+    g.fillRect(bounds);
 
-    // Аккуратная индикация активной кнопки строго внутри её синего прямоугольника
-    auto drawSlotGlow = [&](juce::Rectangle<float> r, juce::Colour c, bool strong = false)
-    {
-        g.setColour(c.withAlpha(strong ? 0.55f : 0.35f));
-        g.fillRoundedRectangle(r, 3.0f);
-        g.setColour(c.withAlpha(0.95f));
-        g.drawRoundedRectangle(r, 3.0f, strong ? 2.2f : 1.4f);
-    };
+    g.setColour(juce::Colour(0xffc8a254));
+    g.drawRect(bounds.reduced(5.0f), 3.5f);
 
-    if (audioProcessor.isAnalyzing())
-        drawSlotGlow({ 0.104f * w, 0.312f * h, 0.125f * w, 0.060f * h }, juce::Colour(0xff00e5ff), true);
+    g.setColour(juce::Colour(0xff9e7b36));
+    g.drawRect(bounds.reduced(13.0f), 2.5f);
 
-    int fState = audioProcessor.getFreezeState();
-    if (fState > 0)
-        drawSlotGlow({ 0.104f * w, 0.436f * h, 0.125f * w, 0.060f * h },
-                     fState == 2 ? juce::Colour(0xffffb300) : juce::Colour(0xff2979ff), fState == 2);
+    g.setColour(juce::Colour(0xffc8a254));
+    g.drawRect(bounds.reduced(20.0f), 3.5f);
 
-    int selMic = audioProcessor.getEffectiveMicModel();
-    const float slotY[4] = { 0.258f, 0.371f, 0.484f, 0.597f };
-    drawSlotGlow({ 0.816f * w, slotY[selMic] * h, 0.114f * w, 0.056f * h },
-                 fState == 2 ? juce::Colour(0xffffb300) : juce::Colour(0xff00b0ff), fState == 2);
+    g.setColour(juce::Colour(0xffe6c67c));
+    g.setFont(juce::Font(juce::FontOptions(34.0f, juce::Font::bold)));
+    g.drawText("A  U  R  E  L  I  A", 0, 34, getWidth(), 38, juce::Justification::centred);
 
-    // Вращение нативных графических ручек-клювов
-    for (int i = 0; i < 4; ++i)
-    {
-        auto* param = audioProcessor.apvts.getParameter(knobs[i].paramId);
-        if (param == nullptr || !knobs[i].knobSprite.isValid())
-            continue;
+    g.setColour(juce::Colour(0xffb8b2a6));
+    g.setFont(juce::Font(juce::FontOptions(13.5f, juce::Font::bold)));
+    g.drawText("M I C   C H A N G E R", 0, 74, getWidth(), 20, juce::Justification::centred);
 
-        float angle = juce::jmap(param->getValue(), -2.35f, 2.35f);
-        float cx = knobs[i].center.x * w;
-        float cy = knobs[i].center.y * h;
-        float rad = knobs[i].radius * w * 0.92f;
-
-        float sw = static_cast<float>(knobs[i].knobSprite.getWidth());
-        float sh = static_cast<float>(knobs[i].knobSprite.getHeight());
-        float scale = (rad * 2.0f) / sw;
-
-        auto transform = juce::AffineTransform::translation(-sw * 0.5f, -sh * 0.5f)
-                             .scaled(scale)
-                             .rotated(angle)
-                             .translated(cx, cy);
-
-        g.drawImageTransformed(knobs[i].knobSprite, transform, false);
-    }
-}
     g.setColour(juce::Colour(0xff9e7b36));
     g.setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
     g.drawText("O L G E R T   P L U G I N", 0, 95, getWidth(), 18, juce::Justification::centred);
 
-    // 4. Заголовки колонок
     g.setColour(juce::Colour(0xff88847c));
     g.setFont(juce::Font(juce::FontOptions(10.5f, juce::Font::bold)));
     g.drawText("CAPTURE & FILTER", 70, 144, 230, 16, juce::Justification::centredLeft);
     g.drawText("MICROPHONE MODEL", getWidth() - 300, 142, 230, 16, juce::Justification::centredRight);
 
-    // 5. Центральное строгое окошко статуса
     juce::Rectangle<float> disp(getWidth() * 0.5f - 135.0f, 178.0f, 270.0f, 152.0f);
     g.setColour(juce::Colour(0xff080809));
     g.fillRect(disp);
@@ -208,7 +285,6 @@ void AureliaAudioProcessorEditor::paint(juce::Graphics& g)
     g.setFont(juce::Font(juce::FontOptions(10.5f, juce::Font::plain)));
     g.drawText(subText, disp.toNearestInt().translated(0, 28), juce::Justification::centred);
 
-    // 6. Подписи под 4 ручками-клювами
     auto knobArea = getLocalBounds().reduced(54, 34).removeFromBottom(145);
     int colW = knobArea.getWidth() / 4;
     g.setColour(juce::Colour(0xffd6c59c));
@@ -220,4 +296,3 @@ void AureliaAudioProcessorEditor::paint(juce::Graphics& g)
         g.drawText(knobLabels[i], cell.removeFromBottom(24), juce::Justification::centred);
     }
 }
-
