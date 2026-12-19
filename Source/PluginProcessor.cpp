@@ -59,10 +59,10 @@ void AureliaAudioProcessor::initMicTargets()
         float f = bandFreqs[i];
         float logF = std::log10(f);
 
-        // 0: Shure SM7B — плотный грудной низ (130-200 Гц), презенс 3.2 кГц (+2.4 дБ), мягкий спад >10 кГц
-        float sm7b = 2.5f * std::exp(-std::pow((logF - 2.18f) / 0.30f, 2.0f))
-                   - 1.0f * std::exp(-std::pow((logF - 2.75f) / 0.25f, 2.0f))
-                   + 2.4f * std::exp(-std::pow((logF - 3.51f) / 0.22f, 2.0f))
+       // 0: Shure SM7B — плотный низ + насыщенная середина (1.1-2.6 кГц) + мягкий спад >10 кГц
+        float sm7b = 2.4f * std::exp(-std::pow((logF - 2.18f) / 0.30f, 2.0f))
+                   + 2.2f * std::exp(-std::pow((logF - 3.12f) / 0.28f, 2.0f))
+                   + 2.2f * std::exp(-std::pow((logF - 3.48f) / 0.20f, 2.0f))
                    - 3.8f * (1.0f / (1.0f + std::exp(-(logF - 4.02f) / 0.09f)));
 
         // 1: Neumann TLM 103 — ровная полка до 5 кГц + фирменный гладкий подъём +4 дБ выше 6 кГц (капсюль K103)
@@ -383,7 +383,7 @@ void AureliaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
             if (micIndex == 0)
             {
-                s *= 1.0f / (1.0f + transientDelta * 1.6f);
+                s += (s >= 0.0f ? 1.0f : -1.0f) * transientDelta * 0.28f
             }
             else if (micIndex == 1)
             {
