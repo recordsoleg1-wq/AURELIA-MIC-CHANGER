@@ -170,6 +170,16 @@ void AureliaAudioProcessor::cycleFreezeMode()
     {
         int currentMic = static_cast<int>(apvts.getRawParameterValue("micModel")->load());
         lockedMicModel.store(currentMic);
+        }
+    freezeState.store(next);
+}
+
+int AureliaAudioProcessor::getEffectiveMicModel() const
+{
+    if (freezeState.load() == 2)
+        return lockedMicModel.load();
+    return static_cast<int>(apvts.getRawParameterValue("micModel")->load());
+}
    void AureliaAudioProcessor::updateMatchingGains(int micIndex, bool immediate)
 {
     float avgSource = 0.0f;
