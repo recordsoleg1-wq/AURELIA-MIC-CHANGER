@@ -39,7 +39,7 @@ public:
     void cycleFreezeMode();
 
     bool isAnalyzing() const { return analyzing.load(); }
-    int getFreezeState() const { return freezeState.load(); } // 0 = off, 1 = profile frozen, 2 = full mic locked
+    int getFreezeState() const { return freezeState.load(); }
     int getEffectiveMicModel() const;
 
     juce::AudioProcessorValueTreeState apvts;
@@ -47,7 +47,7 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     void initMicTargets();
-    void updateMatchingGains(int micIndex);
+    void updateMatchingGains(int micIndex, bool immediate = false);
 
     double currentSampleRate = 44100.0;
 
@@ -55,22 +55,29 @@ private:
     std::atomic<int> freezeState { 0 };
     std::atomic<int> lockedMicModel { 0 };
     int analyzeSamplesRemaining = 0;
+    int analysisBandOffset = 0;
 
     std::array<float, numBands> bandFreqs {};
     std::array<float, numBands> sourceEnergy {};
     std::array<float, numBands> currentGainDb {};
+    std::array<float, numBands> appliedGainDb {};
     std::array<std::array<float, numBands>, 4> micTargetCurves {};
 
     using Filter = juce::dsp::IIR::Filter<float>;
     std::array<std::array<Filter, numBands>, 2> bandFilters;
 
-    // 80 Hz HPF (3-й порядок: 2-й + 1-й = 18 дБ/окт), Proximity, De-Harsh (Ч/Щ 3.6 кГц), Air (Breath)
     std::array<Filter, 2> hpfStage1;
     std::array<Filter, 2> hpfStage2;
     std::array<Filter, 2> proximityFilter;
-    std::array<Filter, 2> deHarshFilter;
     std::array<Filter, 2> breathShelfFilter;
-    std::array<float, 2> deHarshEnv {{ 0.0f, 0.0f }};
+
+    std::array<Filter, 2> deEssDetectFilter;
+    std::array<Filter, 2> deEssCutFilter;
+    std::array<float, 2> deEssEnv {{ 0.0f, 0.0f }};
+    std::array<float, 2> broadbandEnv {{ 0.0f, 0.0f }};
+
+    std::array<float, 2> fastTransientEnv {{ 0.0f, 0.0f }};
+    std::array<float, 2> slowTransientEnv {{ 0.0f, 0.0f }};
 
     float lastProxVal = -999.0f;
     float lastBreathVal = -999.0f;
