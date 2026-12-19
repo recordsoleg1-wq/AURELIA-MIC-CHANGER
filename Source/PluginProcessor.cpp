@@ -383,7 +383,7 @@ void AureliaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
             if (micIndex == 0)
             {
-                s += (s >= 0.0f ? 1.0f : -1.0f) * transientDelta * 0.28f
+              s += (s >= 0.0f ? 1.0f : -1.0f) * transientDelta * 0.28f;
             }
             else if (micIndex == 1)
             {
