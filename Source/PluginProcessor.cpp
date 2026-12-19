@@ -247,8 +247,6 @@ void AureliaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         breathShelfFilter[1].coefficients = breathCoeffs;
     }
 
-Вот вторая половина для Source/PluginProcessor.cpp (вставить начиная со строки 250 до самого конца файла }) — здесь все шаблоны <float> и <juce::XmlElement> выписаны без единого искажения:
-cpp
     buffer.applyGain(inGainLin);
 
     // 80 Hz HPF (24 дБ/окт)
