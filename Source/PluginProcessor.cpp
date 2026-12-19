@@ -223,18 +223,7 @@ int AureliaAudioProcessor::getEffectiveMicModel() const
     }
 }
 
-            appliedGainDb[b] = currentGainDb[b];
-            float linearGain = juce::Decibels::decibelsToGain(appliedGainDb[b]);
-            float f = juce::jlimit(30.0f, static_cast<float>(currentSampleRate * 0.45), bandFreqs[b]);
-            auto coeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter(
-                currentSampleRate, f, 9.5f, linearGain);
-
-            bandFilters[0][b].coefficients = coeffs;
-            bandFilters[1][b].coefficients = coeffs;
-        }
-    }
-}
-
+           
 void AureliaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
