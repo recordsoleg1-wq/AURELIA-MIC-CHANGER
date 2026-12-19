@@ -170,40 +170,49 @@ void AureliaAudioProcessor::cycleFreezeMode()
     {
         int currentMic = static_cast<int>(apvts.getRawParameterValue("micModel")->load());
         lockedMicModel.store(currentMic);
-    }
-    freezeState.store(next);
-}
-
-int AureliaAudioProcessor::getEffectiveMicModel() const
-{
-    if (freezeState.load() == 2)
-        return lockedMicModel.load();
-    return static_cast<int>(apvts.getRawParameterValue("micModel")->load());
-}
-void AureliaAudioProcessor::updateMatchingGains(int micIndex, bool immediate)
+   void AureliaAudioProcessor::updateMatchingGains(int micIndex, bool immediate)
 {
     float avgSource = 0.0f;
-    for (int i = 10; i < 48; ++i)
+    for (int i = 10; i < 46; ++i)
         avgSource += sourceEnergy[i];
-    avgSource /= 38.0f;
+    avgSource /= 36.0f;
 
     float avgSourceDb = 20.0f * std::log10(std::max(avgSource, 1e-6f));
     float blend = immediate ? 1.0f : 0.25f;
 
     for (int b = 0; b < numBands; ++b)
     {
+        float f = bandFreqs[b];
         float bandDb = 20.0f * std::log10(std::max(sourceEnergy[b], 1e-6f));
-        float octavesFrom1k = std::log2(std::max(bandFreqs[b], 35.0f) / 1000.0f);
-        float expectedTiltDb = -3.6f * octavesFrom1k;
+        float octavesFrom1k = std::log2(std::max(f, 35.0f) / 1000.0f);
+        float expectedTiltDb = -4.2f * octavesFrom1k;
         float relSourceDb = (bandDb - avgSourceDb) - expectedTiltDb;
 
-        float desiredCorrection = micTargetCurves[micIndex][b] - relSourceDb * 0.25f;
-        desiredCorrection = juce::jlimit(-5.5f, 5.5f, desiredCorrection);
+        // Выше 4.5 кГц авто-анализатор не задирает верх, а работает только на выравнивание резонансов
+        float sourceComp = -relSourceDb * 0.22f;
+        if (f > 4500.0f && sourceComp > 0.0f)
+            sourceComp = 0.0f;
+
+        // Масштабируем на 0.36, чтобы сумма перекрывающихся ERB-полос давала точные паспортные дБ без горба на 6-10 кГц
+        float desiredCorrection = (micTargetCurves[micIndex][b] + sourceComp) * 0.36f;
+        desiredCorrection = juce::jlimit(-2.8f, 2.8f, desiredCorrection);
 
         currentGainDb[b] = currentGainDb[b] * (1.0f - blend) + desiredCorrection * blend;
 
-        if (immediate || std::abs(currentGainDb[b] - appliedGainDb[b]) > 0.15f)
+        if (immediate || std::abs(currentGainDb[b] - appliedGainDb[b]) > 0.08f)
         {
+            appliedGainDb[b] = currentGainDb[b];
+            float linearGain = juce::Decibels::decibelsToGain(appliedGainDb[b]);
+            float safeF = juce::jlimit(30.0f, static_cast<float>(currentSampleRate * 0.45), f);
+            auto coeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter(
+                currentSampleRate, safeF, 9.5f, linearGain);
+
+            bandFilters[0][b].coefficients = coeffs;
+            bandFilters[1][b].coefficients = coeffs;
+        }
+    }
+}
+
             appliedGainDb[b] = currentGainDb[b];
             float linearGain = juce::Decibels::decibelsToGain(appliedGainDb[b]);
             float f = juce::jlimit(30.0f, static_cast<float>(currentSampleRate * 0.45), bandFreqs[b]);
